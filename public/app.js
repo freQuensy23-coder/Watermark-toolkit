@@ -4,6 +4,9 @@
   const $ = (id) => document.getElementById(id);
   const singleMode = $('singleMode');
   const bulkMode = $('bulkMode');
+  const videoMode = $('videoMode');
+  const imagePanel = $('imagePanel');
+  const videoPanel = $('videoPanel');
   const metadataMode = $('metadataMode');
   const removeWatermark = $('removeWatermark');
   const processingStatus = $('processingStatus');
@@ -498,7 +501,7 @@
     state.singleReady = false;
     state.bulk = [];
     processingStatus.textContent = '';
-    for (const control of [removeWatermark, singleMode, bulkMode, fileInput]) control.disabled = true;
+    for (const control of [removeWatermark, singleMode, bulkMode, videoMode, fileInput]) control.disabled = true;
     downloadButton.disabled = true;
     workspace.classList.add('hidden');
     clearBulkPreview();
@@ -541,7 +544,7 @@
       workspace.classList.add('hidden');
       processingStatus.textContent = 'Could not process images. Try again or turn off Remove watermark.';
     } finally {
-      for (const control of [removeWatermark, singleMode, bulkMode, fileInput]) control.disabled = false;
+      for (const control of [removeWatermark, singleMode, bulkMode, videoMode, fileInput]) control.disabled = false;
       state.processing = false;
       downloadButton.disabled = false;
       fileInput.value = '';
@@ -632,15 +635,20 @@
   }
 
   function setMode(mode) {
-    if (state.processing) return;
+    if (state.processing || (state.mode === 'video' && mode === 'video')) return;
+    if (state.mode === 'video') videoPanel.dispatchEvent(new Event('videoreset'));
     state.files = [];
     processingStatus.textContent = '';
     state.mode = mode;
     state.singleReady = false;
     state.bulk = [];
     state.bulkSelected = -1;
-    singleMode.classList.toggle('active', mode === 'single');
-    bulkMode.classList.toggle('active', mode === 'bulk');
+    for (const [name, button] of [['single', singleMode], ['bulk', bulkMode], ['video', videoMode]]) {
+      button.classList.toggle('active', mode === name);
+      button.setAttribute('aria-pressed', String(mode === name));
+    }
+    videoPanel.hidden = mode !== 'video';
+    imagePanel.hidden = mode === 'video';
     fileInput.multiple = mode === 'bulk';
     uploadLabel.textContent = mode === 'bulk' ? 'Choose images' : 'Choose image';
     downloadButton.textContent = mode === 'bulk' ? 'Download ZIP' : 'Download';
@@ -661,6 +669,7 @@
 
   singleMode.addEventListener('click', () => setMode('single'));
   bulkMode.addEventListener('click', () => setMode('bulk'));
+  videoMode.addEventListener('click', () => setMode('video'));
   removeWatermark.addEventListener('change', () => handleFiles(state.files));
   metadataMode.addEventListener('change', updateMetadataControls);
   devicePreset.addEventListener('change', updateMetadataControls);

@@ -9,12 +9,14 @@
 <body>
   <main class="app">
     <nav class="modes" aria-label="Mode">
-      <button id="singleMode" class="mode active" type="button">Single</button>
-      <button id="bulkMode" class="mode" type="button">Bulk</button>
+      <button id="singleMode" class="mode active" type="button" aria-pressed="true">Single</button>
+      <button id="bulkMode" class="mode" type="button" aria-pressed="false">Bulk</button>
+      <button id="videoMode" class="mode" type="button" aria-pressed="false">Video</button>
     </nav>
 
     <h1>Watermark Toolkit</h1>
 
+    <div id="imagePanel">
     <label class="watermark-option">
       <input id="removeWatermark" type="checkbox">
       <span>Remove watermark</span>
@@ -63,7 +65,45 @@
         <input id="longitude" type="number" step="any" value="34.7818" aria-label="Longitude" placeholder="Longitude">
       </div>
     </div>
+    </div>
+
+    <section id="videoPanel" aria-label="Video watermark removal" hidden>
+      <p class="video-note">Select a fixed, visible Gemini/Veo watermark. The selected area is filled using nearby pixels in every frame. This does not detect or remove hidden SynthID.</p>
+      <label id="videoDrop" class="drop-zone" for="videoFile">
+        <input id="videoFile" class="visually-hidden" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-describedby="videoLimits">
+        <span id="videoFileName">Choose or drop a video</span>
+      </label>
+      <p id="videoLimits" class="video-note">Runs locally. MP4 (H.264, optional AAC) or silent WebM (VP8/VP9). Up to 60 seconds, 100 MiB, and 1080p. Chrome or Edge recommended.</p>
+      <div id="videoEditor" hidden>
+        <p id="videoSelectionHelp">Drag a box around the visible mark or enter its pixel coordinates. Scrub through the clip to check that the mark stays in the box.</p>
+        <div id="videoStage" class="video-stage">
+          <video id="originalVideo" playsinline muted preload="auto" aria-label="Original video frame"></video>
+          <div id="videoOverlay" class="video-overlay" aria-hidden="true"><div id="videoBox" hidden></div></div>
+        </div>
+        <label class="video-scrub">Preview time <input id="videoScrub" type="range" min="0" step="any" value="0"></label>
+        <form id="videoForm" novalidate>
+          <fieldset id="videoRegion" class="video-region" aria-describedby="videoSelectionHelp">
+            <legend>Watermark box in pixels</legend>
+            <label>X <input name="x" type="number" min="0" step="1" inputmode="numeric"></label>
+            <label>Y <input name="y" type="number" min="0" step="1" inputmode="numeric"></label>
+            <label>Width <input name="w" type="number" min="2" step="1" inputmode="numeric"></label>
+            <label>Height <input name="h" type="number" min="2" step="1" inputmode="numeric"></label>
+          </fieldset>
+          <button id="videoExport" class="download" type="submit" disabled>Process video</button>
+          <button id="videoCancel" class="video-cancel" type="button" hidden>Cancel processing</button>
+        </form>
+        <progress id="videoProgress" aria-label="Video export progress" max="100" hidden></progress>
+      </div>
+      <p id="videoStatus" role="status"></p>
+      <p id="videoError" role="alert"></p>
+      <div id="videoResult" hidden>
+        <h2>Processed video</h2>
+        <video id="processedVideo" controls playsinline preload="auto" aria-label="Processed video"></video>
+        <a id="videoDownload" class="download video-download" download>Download video</a>
+      </div>
+    </section>
   </main>
   <script src="./app.js" defer></script>
+  <script type="module" src="./video-ui.js"></script>
 </body>
 </html>

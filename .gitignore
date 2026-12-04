@@ -2,3 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars
 .DS_Store
+public/assets/gemini-diamond-96px.png
+public/assets/mediabunny.min.mjs
+public/assets/mediabunny-LICENSE.txt
+public/build.json
