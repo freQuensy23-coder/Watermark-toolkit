@@ -11,6 +11,7 @@
     <nav class="modes" aria-label="Mode">
       <button id="singleMode" class="mode active" type="button">Single</button>
       <button id="bulkMode" class="mode" type="button">Bulk</button>
+      <button id="videoMode" class="mode" type="button">Video</button>
     </nav>
 
     <h1>Watermark Toolkit</h1>
@@ -19,12 +20,17 @@
       <input id="removeWatermark" type="checkbox">
       <span>Remove watermark</span>
     </label>
+    <label class="watermark-option">
+      <input id="removeSynthId" type="checkbox">
+      <span>Remove synth id</span>
+    </label>
     <p id="processingStatus" role="status"></p>
 
     <label id="dropZone" class="drop-zone" for="fileInput">
       <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
       <span id="uploadLabel">Choose image</span>
     </label>
+    <button id="removeButton" class="download hidden" type="button" disabled>Remove</button>
 
     <section id="workspace" class="workspace hidden">
       <div id="bulkPreview" class="bulk-preview hidden" aria-label="Bulk preview"></div>
@@ -38,6 +44,7 @@
         <input id="compareSlider" class="slider" type="range" min="0" max="100" value="50" aria-label="Compare original and processed">
       </div>
 
+      <video id="videoResult" class="hidden" aria-label="Processed video" controls playsinline></video>
       <button id="downloadButton" class="download" type="button">Download</button>
     </section>
 

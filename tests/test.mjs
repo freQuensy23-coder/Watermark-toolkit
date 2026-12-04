@@ -34,6 +34,7 @@ const wrangler = JSON.parse(read('wrangler.jsonc'));
 
 assert.match(html, /id="singleMode"/);
 assert.match(html, /id="bulkMode"/);
+assert.match(html, /id="videoMode"[^>]*>Video<\/button>/);
 assert.match(html, /id="fileInput"/);
 assert.match(html, /id="metadataMode"/);
 assert.match(html, /value="Tel Aviv, Israel"/);
@@ -49,7 +50,14 @@ assert.match(html, /id="downloadButton"/);
 assert.ok(html.indexOf('id="bulkPreview"') < html.indexOf('id="singlePreview"'), 'bulk thumbnail strip must be above compare preview');
 assert.ok(html.indexOf('id="workspace"') < html.indexOf('class="settings"'), 'metadata settings must be below the processing area');
 assert.ok(html.indexOf('id="devicePreset"') < html.indexOf('id="locationName"'), 'location controls must be below device controls');
-assert.equal((html.match(/<button\b/g) || []).length, 3, 'UI must only have Single, Bulk and Download buttons');
+assert.deepEqual([...html.matchAll(/<button id="([^"]+)"/g)].map((match) => match[1]),
+  ['singleMode', 'bulkMode', 'videoMode', 'removeButton', 'downloadButton']);
+assert.match(html, /id="removeButton"[^>]*>Remove<\/button>/);
+assert.deepEqual([...html.matchAll(/<input id="([^"]+)" type="checkbox">\s*<span>([^<]+)<\/span>/g)]
+  .map((match) => match.slice(1)), [['removeWatermark', 'Remove watermark'], ['removeSynthId', 'Remove synth id']]);
+assert.equal([...html.matchAll(/type="checkbox"/g)].length, 2);
+assert.deepEqual([...html.matchAll(/<input id="([^"]+)"/g)].map((match) => match[1]),
+  ['removeWatermark', 'removeSynthId', 'fileInput', 'compareSlider', 'customMake', 'customModel', 'locationName', 'latitude', 'longitude']);
 for (const removed of ['100% local processing', 'Detection', 'Manual position', 'New image', 'No image upload', 'privacy']) {
   assert.ok(!html.includes(removed), `old UI copy still present: ${removed}`);
 }

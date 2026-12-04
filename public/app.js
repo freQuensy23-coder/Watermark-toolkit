@@ -4,8 +4,10 @@
   const $ = (id) => document.getElementById(id);
   const singleMode = $('singleMode');
   const bulkMode = $('bulkMode');
+  const videoMode = $('videoMode');
   const metadataMode = $('metadataMode');
   const removeWatermark = $('removeWatermark');
+  const removeSynthId = $('removeSynthId');
   const processingStatus = $('processingStatus');
   const locationName = $('locationName');
   const latitude = $('latitude');
@@ -23,6 +25,8 @@
   const afterCanvas = $('afterCanvas');
   const compareSlider = $('compareSlider');
   const splitLine = $('splitLine');
+  const removeButton = $('removeButton');
+  const videoResult = $('videoResult');
   const downloadButton = $('downloadButton');
 
   const beforeCtx = beforeCanvas.getContext('2d', { willReadFrequently: true });
@@ -35,6 +39,7 @@
     singleReady: false,
     bulk: [],
     bulkSelected: -1,
+    video: null,
     processing: false,
     masks: new Map()
   };
@@ -45,6 +50,9 @@
     sonya7iv: { make: 'SONY', model: 'ILCE-7M4' },
     canonr5: { make: 'Canon', model: 'Canon EOS R5' }
   };
+
+  const IMAGE_TYPE = /^image\/(png|jpeg|webp)$/i;
+  const VIDEO_TYPE = /^video\/(mp4|webm)$/i;
 
   const MASK_FILES = new Map([
     [36, './assets/gemini-3.5-diamond-36px.png'],
@@ -305,7 +313,7 @@
       fileToImageData(item.file),
       fileToImageData(item.cleanPng)
     ]);
-    if (state.mode !== 'bulk' || state.bulkSelected !== index) return;
+    if (state.mode !== 'bulk' || state.bulkSelected !== index || state.bulk[index] !== item) return;
 
     const source = sourceDecoded.imageData;
     const output = outputDecoded.imageData;
@@ -322,7 +330,7 @@
   }
 
   async function fileToImageData(file) {
-    if (!file || !/^image\/(png|jpeg|webp)$/i.test(file.type)) throw new Error('Unsupported image');
+    if (!file || !IMAGE_TYPE.test(file.type)) throw new Error('Unsupported image');
     const bitmap = await createImageBitmap(file);
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
@@ -475,9 +483,56 @@
     return new Blob([png.slice(0, insertAt), exif, png.slice(insertAt)], { type: 'image/png' });
   }
 
-  async function processFile(file, shouldRemoveWatermark) {
+  function removalOptions() {
+    return { watermark: removeWatermark.checked, synthid: removeSynthId.checked };
+  }
+
+  async function requestProcessing(file, mode, options, { enabled, ...fields }) {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    body.append('mode', mode);
+    body.append('watermark', String(options.watermark));
+    body.append('synthid', String(options.synthid));
+    body.append('metadata', JSON.stringify(enabled ? { mode: 'set', ...fields } : { mode: 'strip' }));
+    const signal = AbortSignal.timeout(600_000);
+    let response = await fetch('/api/process', { method: 'POST', body, redirect: 'error', signal });
+    let location;
+    while (response.status === 202) {
+      const next = response.headers.get('Location');
+      if (next) {
+        const url = new URL(next, window.location.origin);
+        if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/')) {
+          throw new Error('Invalid processing job.');
+        }
+        location = url.href;
+      }
+      if (!location) throw new Error('Invalid processing job.');
+      const seconds = Number(response.headers.get('Retry-After')) || 1;
+      await new Promise((resolve) => setTimeout(resolve, Math.max(1, Math.min(10, seconds)) * 1000));
+      response = await fetch(location, { cache: 'no-store', redirect: 'error', signal });
+    }
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(typeof data?.error === 'string' && data.error ? data.error : 'Processing failed.');
+    }
+    const result = await response.blob();
+    if (!result.size || !(mode === 'video' ? VIDEO_TYPE : IMAGE_TYPE).test(result.type)) {
+      throw new Error('Invalid processing result.');
+    }
+    return result;
+  }
+
+  async function processFile(file, options, meta) {
     const decoded = await fileToImageData(file);
-    const output = shouldRemoveWatermark
+    if (options.synthid) {
+      const result = await requestProcessing(file, 'image', options, meta);
+      const processed = await fileToImageData(result);
+      if (processed.imageData.width !== decoded.imageData.width || processed.imageData.height !== decoded.imageData.height) {
+        throw new Error('Processed image dimensions changed.');
+      }
+      return { source: decoded.imageData, output: processed.imageData, cleanPng: await canvasToPng(processed.canvas) };
+    }
+    const output = options.watermark
       ? cleanImageData(decoded.imageData, decoded.canvas.width, decoded.canvas.height)
       : decoded.imageData;
     decoded.ctx.putImageData(output, 0, 0);
@@ -490,24 +545,34 @@
   }
 
   async function handleFiles(files) {
-    const accepted = [...files].filter((file) => /^image\/(png|jpeg|webp)$/i.test(file.type));
-    if (!accepted.length || state.processing) return;
-    state.processing = true;
-    const shouldRemoveWatermark = removeWatermark.checked;
+    if (state.processing || !files.length) return;
+    if (state.mode === 'video') {
+      clearVideoResult();
+      const file = files[0];
+      state.files = VIDEO_TYPE.test(file.type) ? [file] : [];
+      processingStatus.textContent = state.files.length ? '' : 'Choose an MP4 or WebM video.';
+      uploadLabel.textContent = state.files.length ? file.name : 'Choose video';
+      removeButton.disabled = !state.files.length;
+      fileInput.value = '';
+      return;
+    }
+    const accepted = [...files].filter((file) => IMAGE_TYPE.test(file.type));
+    if (!accepted.length) return;
+    setProcessing(true);
+    const options = removalOptions();
+    const meta = currentMetadata();
     state.files = state.mode === 'single' ? accepted.slice(0, 1) : accepted;
     state.singleReady = false;
     state.bulk = [];
     processingStatus.textContent = '';
-    for (const control of [removeWatermark, singleMode, bulkMode, fileInput]) control.disabled = true;
-    downloadButton.disabled = true;
     workspace.classList.add('hidden');
     clearBulkPreview();
     try {
-      if (shouldRemoveWatermark) await ensureMasks();
+      if (options.watermark && !options.synthid) await ensureMasks();
       if (state.mode === 'single') {
         const file = accepted[0];
         uploadLabel.textContent = file.name;
-        const result = await processFile(file, shouldRemoveWatermark);
+        const result = await processFile(file, options, meta);
         state.singleName = baseName(file.name);
         state.singleReady = true;
         state.bulk = [];
@@ -523,7 +588,7 @@
         workspace.classList.remove('hidden');
         for (let i = 0; i < accepted.length; i += 1) {
           downloadButton.textContent = `${i + 1}/${accepted.length}`;
-          const result = await processFile(accepted[i], shouldRemoveWatermark);
+          const result = await processFile(accepted[i], options, meta);
           state.bulk.push({
             name: baseName(accepted[i].name),
             file: accepted[i],
@@ -539,12 +604,40 @@
       state.singleReady = false;
       state.bulk = [];
       workspace.classList.add('hidden');
-      processingStatus.textContent = 'Could not process images. Try again or turn off Remove watermark.';
+      processingStatus.textContent = options.synthid ? error.message : 'Could not process images. Try again or turn off Remove watermark.';
     } finally {
-      for (const control of [removeWatermark, singleMode, bulkMode, fileInput]) control.disabled = false;
-      state.processing = false;
-      downloadButton.disabled = false;
+      setProcessing(false);
       fileInput.value = '';
+    }
+  }
+
+  function clearVideoResult() {
+    if (!state.video) return;
+    URL.revokeObjectURL(state.video.url);
+    state.video = null;
+    videoResult.removeAttribute('src');
+    videoResult.load();
+    videoResult.classList.add('hidden');
+    workspace.classList.add('hidden');
+  }
+
+  async function processVideo() {
+    const [file] = state.files;
+    if (state.mode !== 'video' || !file || state.processing) return;
+    clearVideoResult();
+    processingStatus.textContent = '';
+    setProcessing(true);
+    try {
+      const blob = await requestProcessing(file, 'video', removalOptions(), currentMetadata());
+      const url = URL.createObjectURL(blob);
+      state.video = { blob, url, name: `${baseName(file.name)}-clean.${blob.type.split('/')[1]}` };
+      videoResult.src = url;
+      videoResult.classList.remove('hidden');
+      workspace.classList.remove('hidden');
+    } catch (error) {
+      processingStatus.textContent = error.message || 'Could not process video.';
+    } finally {
+      setProcessing(false);
     }
   }
 
@@ -633,6 +726,7 @@
 
   function setMode(mode) {
     if (state.processing) return;
+    clearVideoResult();
     state.files = [];
     processingStatus.textContent = '';
     state.mode = mode;
@@ -641,11 +735,15 @@
     state.bulkSelected = -1;
     singleMode.classList.toggle('active', mode === 'single');
     bulkMode.classList.toggle('active', mode === 'bulk');
+    videoMode.classList.toggle('active', mode === 'video');
     fileInput.multiple = mode === 'bulk';
-    uploadLabel.textContent = mode === 'bulk' ? 'Choose images' : 'Choose image';
+    fileInput.accept = mode === 'video' ? 'video/mp4,video/webm' : 'image/png,image/jpeg,image/webp';
+    uploadLabel.textContent = mode === 'video' ? 'Choose video' : mode === 'bulk' ? 'Choose images' : 'Choose image';
+    removeButton.classList.toggle('hidden', mode !== 'video');
+    removeButton.disabled = true;
     downloadButton.textContent = mode === 'bulk' ? 'Download ZIP' : 'Download';
     workspace.classList.add('hidden');
-    singlePreview.classList.remove('hidden');
+    singlePreview.classList.toggle('hidden', mode === 'video');
     bulkPreview.classList.add('hidden');
     clearBulkPreview();
     fileInput.value = '';
@@ -653,18 +751,46 @@
 
   function updateMetadataControls() {
     const enabled = metadataMode.value === 'set';
-    for (const element of [locationName, latitude, longitude, devicePreset, customMake, customModel]) element.disabled = !enabled;
+    metadataMode.disabled = state.mode === 'video' && state.processing;
+    for (const element of [locationName, latitude, longitude, devicePreset, customMake, customModel]) element.disabled = !enabled || metadataMode.disabled;
     const custom = enabled && devicePreset.value === 'custom';
     customMake.classList.toggle('hidden', !custom);
     customModel.classList.toggle('hidden', !custom);
   }
 
+  function setProcessing(processing) {
+    state.processing = processing;
+    for (const control of [removeWatermark, removeSynthId, singleMode, bulkMode, videoMode, fileInput, downloadButton]) control.disabled = processing;
+    removeButton.disabled = processing || state.mode !== 'video' || !state.files.length;
+    updateMetadataControls();
+  }
+
+  function changeRemovalOptions() {
+    if (state.mode === 'video') {
+      clearVideoResult();
+      processingStatus.textContent = '';
+      return;
+    }
+    return handleFiles(state.files);
+  }
+
   singleMode.addEventListener('click', () => setMode('single'));
   bulkMode.addEventListener('click', () => setMode('bulk'));
-  removeWatermark.addEventListener('change', () => handleFiles(state.files));
-  metadataMode.addEventListener('change', updateMetadataControls);
-  devicePreset.addEventListener('change', updateMetadataControls);
+  videoMode.addEventListener('click', () => setMode('video'));
+  for (const checkbox of [removeWatermark, removeSynthId]) checkbox.addEventListener('change', changeRemovalOptions);
+  for (const control of [metadataMode, devicePreset, customMake, customModel, locationName, latitude, longitude]) {
+    control.addEventListener('input', () => {
+      updateMetadataControls();
+      if (state.mode === 'video') clearVideoResult();
+    });
+  }
   fileInput.addEventListener('change', () => handleFiles(fileInput.files || []));
+  removeButton.addEventListener('click', processVideo);
+  videoResult.addEventListener('error', () => {
+    if (!state.video || !videoResult.error) return;
+    clearVideoResult();
+    processingStatus.textContent = 'Could not play the processed video.';
+  });
 
   for (const eventName of ['dragenter', 'dragover']) {
     dropZone.addEventListener(eventName, (event) => {
@@ -691,7 +817,9 @@
     downloadButton.disabled = true;
     try {
       const meta = currentMetadata();
-      if (state.mode === 'single') {
+      if (state.mode === 'video') {
+        if (state.video) downloadBlob(state.video.blob, state.video.name);
+      } else if (state.mode === 'single') {
         if (!state.singleReady) return;
         const cleanPng = await canvasToPng(afterCanvas);
         const output = await applyMetadata(cleanPng, meta);
