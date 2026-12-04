@@ -24,9 +24,7 @@ jobs:
         with:
           node-version: 24
       - name: Test
-        run: |
-          npm ci
-          npm test
+        run: npm test
       - name: Trigger authenticated Cloudflare deployment
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:

@@ -6,7 +6,6 @@ const elements = new Map();
 function element() {
   return { checked: false, value: '', disabled: false, style: {}, children: [],
     classList: { add() {}, remove() {}, toggle() {} },
-    setAttribute() {},
     addEventListener(type, handler) { this[type] = handler; },
     replaceChildren() { this.children = []; },
     getContext() { return { putImageData() {} }; }

@@ -24,8 +24,4 @@ if (actual !== EXPECTED_GIT_BLOB_SHA) {
 }
 await fs.mkdir(path.dirname(TARGET), { recursive: true });
 await fs.writeFile(TARGET, buffer);
-await Promise.all([
-  fs.copyFile(path.join(ROOT, 'node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'), path.join(ROOT, 'public/assets/mediabunny.min.mjs')),
-  fs.copyFile(path.join(ROOT, 'node_modules/mediabunny/LICENSE'), path.join(ROOT, 'public/assets/mediabunny-LICENSE.txt'))
-]);
 console.log(`Prepared exact 96px mask (${actual}).`);
