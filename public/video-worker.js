@@ -1,7 +1,8 @@
 import {
-  BlobSource, BufferTarget, Conversion, Input, MP4, WEBM, Mp4OutputFormat, Output, WebMOutputFormat,
+  BlobSource, BufferTarget, Conversion, EncodedPacketSink, Input, MP4, WEBM, Mp4OutputFormat, Output, WebMOutputFormat,
   QUALITY_HIGH, canEncodeVideo
 } from './assets/mediabunny.min.mjs';
+import { readMp4Edits } from './video-mp4.js';
 import { fillVideoRegion, validRegion, VIDEO_LIMITS, videoSizeError } from './video-region.js';
 
 class VideoError extends Error {}
@@ -23,6 +24,34 @@ async function trackTimingMatches(source, encoded, offset) {
   ]);
   return [start, end, encodedStart, encodedEnd].every(Number.isFinite)
     && Math.abs(start + offset - encodedStart) <= 0.1 && Math.abs(end + offset - encodedEnd) <= 0.1;
+}
+
+async function validateMp4Edits(file, video, audio) {
+  try {
+    const edits = await readMp4Edits(file);
+    for (const track of [video, ...audio]) {
+      if (!edits.has(track.id)) throw new Error();
+      const edit = edits.get(track.id);
+      if (!edit) continue;
+      const resolution = await track.getTimeResolution();
+      const scale = BigInt(edit.timescale);
+      const lead = Number((2n * edit.lead * BigInt(resolution) + scale) / (2n * scale));
+      const end = Number(edit.duration * BigInt(resolution) / scale);
+      if (![lead, end].every(Number.isSafeInteger)) throw new Error();
+      let last = -Infinity;
+      const packets = new EncodedPacketSink(track);
+      for await (const packet of packets.packets(undefined, undefined, { metadataOnly: true })) {
+        const start = Math.round(packet.timestamp * resolution) - lead;
+        const stop = Math.round((packet.timestamp + packet.duration) * resolution) - lead;
+        if (![start, stop].every(Number.isSafeInteger) || start >= end || stop > end
+          || (start < 0 && (track === video || lead !== 0 || stop > 0))) throw new Error();
+        last = Math.max(last, stop);
+      }
+      if (last <= 0 || end - last >= Math.ceil(resolution / edit.timescale)) throw new Error();
+    }
+  } catch {
+    throw new VideoError('Cannot safely export this MP4 edit list. Re-encode the trimmed clip first.');
+  }
 }
 
 async function render({ file, region, width, height }) {
@@ -61,6 +90,7 @@ async function render({ file, region, width, height }) {
     if (audio.length && audioCodec !== (isMp4 ? 'aac' : 'vorbis')) {
       throw new VideoError('Cannot preserve this audio codec. Use AAC in MP4 or Vorbis in WebM.');
     }
+    if (isMp4) await validateMp4Edits(file, video, audio);
     if (!await canEncodeVideo(videoCodec, { width, height, quality: QUALITY_HIGH })) {
       throw new VideoError('This browser cannot encode the required video codec. Try desktop Chrome or Edge.');
     }

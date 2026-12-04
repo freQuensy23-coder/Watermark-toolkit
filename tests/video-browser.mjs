@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const tmp = await mkdtemp(join(tmpdir(), 'watermark-video-'));
-const files = new Set(['/', '/styles.css', '/app.js', '/video-ui.js', '/video-region.js', '/video-worker.js',
+const files = new Set(['/', '/styles.css', '/app.js', '/video-ui.js', '/video-region.js', '/video-mp4.js', '/video-worker.js',
   '/assets/mediabunny.min.mjs', '/favicon.ico']);
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript' };
 const unexpectedRequests = [];
@@ -178,9 +178,33 @@ function verify(input, output, cleanReference, videoCodec, audioCodec, scale) {
     (originalError / 72).toFixed(2)} → ${(editedError / 72).toFixed(2)}; ${after.format.duration}s`);
 }
 
+async function generateEditTrim(input, trackIndex) {
+  const path = join(tmp, `edit-trim-${trackIndex}.mp4`);
+  const data = await readFile(input);
+  const movie = data.lastIndexOf('moov');
+  const header = data.indexOf('mvhd', movie);
+  const videoEdit = data.indexOf('elst', header);
+  const list = trackIndex === 0 ? videoEdit : data.indexOf('elst', videoEdit + 4);
+  assert.ok(movie > 0 && header > movie && list > header);
+  assert.equal(data.readUInt32BE(list + 4), 0);
+  assert.equal(data.readUInt32BE(list + 8), 1);
+  const timescale = data.readUInt32BE(header + 16);
+  assert.equal(data.readUInt32BE(list + 12), 3 * timescale);
+  data.writeUInt32BE(2 * timescale, list + 12);
+  await writeFile(path, data);
+  const trackDuration = (...options) => Number(probe(path, ...options, '-select_streams', String(trackIndex),
+    '-show_entries', 'stream=duration').streams[0].duration);
+  assert.equal(trackDuration(), 2, 'the edit hides a one-second tail');
+  assert.ok(trackDuration('-ignore_editlist', '1') >= 3, 'the media still contains the tail');
+  assert.equal(Number(probe(path, '-show_format').format.duration), 3, 'the other track keeps the overall duration unchanged');
+  return path;
+}
+
 let browser;
 try {
   const mp4 = generate('veo.mp4', 'libx264', ['aac'], { scale: 4 });
+  const trimSource = generate('edit-trim-source.mp4', 'libx264', ['aac']);
+  const editTrimClips = await Promise.all([0, 1].map((track) => generateEditTrim(trimSource, track)));
   const opus = generate('opus.webm', 'libvpx-vp9', ['libopus']);
   const silent = generate('silent.webm', 'libvpx', []);
   const vorbis = generate('vorbis.webm', 'libvpx-vp9', ['libvorbis']);
@@ -247,6 +271,18 @@ try {
   await waitMessage('#videoError', /at most one audio track/);
   assert.equal(await download.getAttribute('href'), null);
   assert.equal(await start.isEnabled(), true);
+
+  for (const clip of editTrimClips) {
+    await file.setInputFiles(clip);
+    await editor.waitFor({ state: 'visible' });
+    await fillBox();
+    await start.click();
+    const outcome = await page.waitForFunction(() => document.querySelector('#videoDownload').hasAttribute('href') ? 'ready'
+      : document.querySelector('#videoError').textContent || false);
+    assert.match(await outcome.jsonValue(), /Cannot safely export this MP4 edit list/);
+    assert.equal(await download.getAttribute('href'), null);
+    assert.equal(await page.locator('#processedVideo').getAttribute('src'), null);
+  }
 
   const opusPackets = probe(opus, '-select_streams', 'a:0', '-show_packets').packets;
   assert.ok(opusPackets.at(-1).side_data_list?.some((data) => data.discard_padding > 0), 'Opus fixture has end padding');

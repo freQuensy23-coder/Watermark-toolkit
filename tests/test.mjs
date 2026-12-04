@@ -93,6 +93,7 @@ for (const file of [
   'public/app.js',
   'public/video-ui.js',
   'public/video-region.js',
+  'public/video-mp4.js',
   'public/video-worker.js',
   'public/_worker.js',
   'scripts/prepare-assets.mjs',
