@@ -31,7 +31,3 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The browser implementation in this repository is independent application code. It follows the publicly documented reverse-alpha-blend equation and geometry described by the upstream project.
-
-## Mediabunny
-
-Video mode serves the unmodified Mediabunny 1.66.5 browser bundle under the Mozilla Public License 2.0. The license is served at `assets/mediabunny-LICENSE.txt`. Corresponding source is available in the [Mediabunny 1.66.5 npm package](https://www.npmjs.com/package/mediabunny/v/1.66.5).
