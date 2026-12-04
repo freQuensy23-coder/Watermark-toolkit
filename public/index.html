@@ -73,14 +73,14 @@
         <input id="videoFile" class="visually-hidden" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-describedby="videoLimits">
         <span id="videoFileName">Choose or drop a video</span>
       </label>
-      <p id="videoLimits" class="video-note">Runs locally. MP4 (H.264/AAC) or WebM (VP8/VP9 with Opus/Vorbis); up to 60 seconds, 100 MiB, and 1080p. Chrome or Edge recommended.</p>
+      <p id="videoLimits" class="video-note">Runs locally. MP4 (H.264, optional AAC) or WebM (VP8/VP9, optional Vorbis). Opus is not supported. Up to 60 seconds, 100 MiB, and 1080p. Chrome or Edge recommended.</p>
       <div id="videoEditor" hidden>
         <p id="videoSelectionHelp">Drag a box around the visible mark or enter its pixel coordinates. Scrub through the clip to check that the mark stays in the box.</p>
         <div id="videoStage" class="video-stage">
           <video id="originalVideo" playsinline muted preload="auto" aria-label="Original video frame"></video>
           <div id="videoOverlay" class="video-overlay" aria-hidden="true"><div id="videoBox" hidden></div></div>
         </div>
-        <label class="video-scrub">Preview time <input id="videoScrub" type="range" min="0" step="0.01" value="0"></label>
+        <label class="video-scrub">Preview time <input id="videoScrub" type="range" min="0" step="any" value="0"></label>
         <form id="videoForm" novalidate>
           <fieldset id="videoRegion" class="video-region" aria-describedby="videoSelectionHelp">
             <legend>Watermark box in pixels</legend>

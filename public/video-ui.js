@@ -126,7 +126,7 @@ async function openFile(files) {
     source = { file, width, height };
     stage.style.setProperty('--frame-width', `${width}px`);
     stage.style.setProperty('--frame-aspect', String(width / height));
-    scrub.max = String(Math.max(0, duration - 0.01));
+    scrub.max = String(duration);
     scrub.value = '0';
     editor.hidden = false;
     status.textContent = 'Video ready. Select the watermark.';
@@ -258,7 +258,10 @@ for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) {
     if (name === 'drop') openFile([...event.dataTransfer.files]);
   });
 }
-scrub.addEventListener('input', () => { original.currentTime = Number(scrub.value); });
+scrub.addEventListener('input', () => {
+  const lastFrameTime = Math.max(0, original.duration - 0.000001);
+  original.currentTime = Math.min(scrub.valueAsNumber, lastFrameTime);
+});
 fields.addEventListener('input', changeRegion);
 form.addEventListener('submit', exportVideo);
 cancel.addEventListener('click', () => {

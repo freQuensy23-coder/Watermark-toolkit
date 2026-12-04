@@ -181,12 +181,15 @@ function verify(input, output, cleanReference, videoCodec, audioCodec, scale) {
 let browser;
 try {
   const mp4 = generate('veo.mp4', 'libx264', ['aac'], { scale: 4 });
-  const webm = generate('veo.webm', 'libvpx-vp9', ['libopus']);
+  const opus = generate('opus.webm', 'libvpx-vp9', ['libopus']);
   const silent = generate('silent.webm', 'libvpx', []);
-  const vorbis = generate('vorbis.webm', 'libvpx', ['libvorbis']);
+  const vorbis = generate('vorbis.webm', 'libvpx-vp9', ['libvorbis']);
   const reference = generate('reference.mp4', 'libx264', [], { watermark: false });
   const multiAudio = generate('multi.mp4', 'libx264', ['aac', 'aac']);
   const overlong = generate('long.mp4', 'libx264', [], { duration: 61, watermark: false });
+  const shortLastFrame = join(tmp, 'short-last-frame.mp4');
+  ffmpeg('-f', 'lavfi', '-i', "color=black:s=64x64:r=200:d=1.015,drawbox=c=white:t=fill:enable='eq(n,202)'",
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', shortLastFrame);
   const alphaClips = ['libvpx', 'libvpx-vp9'].map((codec) => [generateAlpha(codec), codec]);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -245,8 +248,30 @@ try {
   assert.equal(await download.getAttribute('href'), null);
   assert.equal(await start.isEnabled(), true);
 
+  const opusPackets = probe(opus, '-select_streams', 'a:0', '-show_packets').packets;
+  assert.ok(opusPackets.at(-1).side_data_list?.some((data) => data.discard_padding > 0), 'Opus fixture has end padding');
+  await file.setInputFiles(opus);
+  await editor.waitFor({ state: 'visible' });
+  await fillBox();
+  await start.click();
+  await waitMessage('#videoError', /Cannot preserve Opus audio/);
+  assert.equal(await download.getAttribute('href'), null);
+  assert.equal(await start.isEnabled(), true);
+
+  await file.setInputFiles(shortLastFrame);
+  await editor.waitFor({ state: 'visible' });
+  await page.locator('#videoScrub').press('End');
+  await page.waitForFunction(() => {
+    const video = document.querySelector('#originalVideo');
+    if (video.seeking || video.readyState < 2) return false;
+    const canvas = new OffscreenCanvas(1, 1);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, 1, 1);
+    return ctx.getImageData(0, 0, 1, 1).data[0] > 240;
+  });
+
   for (const [index, [input, extension, videoCodec, audioCodec, scale]] of [
-    [mp4, 'mp4', 'h264', 'aac', 4], [webm, 'webm', 'vp8', 'opus', 1],
+    [mp4, 'mp4', 'h264', 'aac', 4],
     [vorbis, 'webm', 'vp8', 'vorbis', 1], [silent, 'webm', 'vp8', null, 1]
   ].entries()) {
     await file.setInputFiles(input);
@@ -305,7 +330,7 @@ try {
   assert.equal(await page.locator('#fileInput').getAttribute('multiple'), '');
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpectedRequests, [], 'video processing must not make non-asset network requests');
-  console.log(`Chrome ${browser.version()}: file validation, recovery, region UI, cancellation, download cleanup, and local-only requests passed.`);
+  console.log(`Chrome ${browser.version()}: Opus padding rejection, final-frame scrub, file validation, recovery, region UI, cancellation, download cleanup, and local-only requests passed.`);
 } finally {
   await browser?.close();
   server.close();
