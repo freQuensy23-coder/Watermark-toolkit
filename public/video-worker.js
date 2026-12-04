@@ -33,6 +33,7 @@ async function validateMp4Edits(file, video, audio) {
       if (!edits.has(track.id)) throw new Error();
       const edit = edits.get(track.id);
       if (!edit) continue;
+      if (edit.lead > 0n) throw new Error();
       const resolution = await track.getTimeResolution();
       const scale = BigInt(edit.timescale);
       const lead = Number((2n * edit.lead * BigInt(resolution) + scale) / (2n * scale));
