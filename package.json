@@ -7,10 +7,15 @@
     "prepare-assets": "node scripts/prepare-assets.mjs",
     "write-build-meta": "node scripts/write-build-meta.mjs",
     "test": "npm run prepare-assets && npm run write-build-meta && node tests/test.mjs",
+    "test:video": "npm run prepare-assets && node tests/video-browser.mjs",
     "dev": "npm run prepare-assets && npm run write-build-meta && wrangler pages dev public",
     "deploy": "npm run prepare-assets && npm run write-build-meta && wrangler pages deploy public --project-name watermark-toolkit --branch main"
   },
   "devDependencies": {
+    "playwright-core": "1.65.2",
     "wrangler": "4.125.0"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.5"
   }
 }

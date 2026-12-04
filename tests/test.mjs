@@ -49,7 +49,8 @@ assert.match(html, /id="downloadButton"/);
 assert.ok(html.indexOf('id="bulkPreview"') < html.indexOf('id="singlePreview"'), 'bulk thumbnail strip must be above compare preview');
 assert.ok(html.indexOf('id="workspace"') < html.indexOf('class="settings"'), 'metadata settings must be below the processing area');
 assert.ok(html.indexOf('id="devicePreset"') < html.indexOf('id="locationName"'), 'location controls must be below device controls');
-assert.equal((html.match(/<button\b/g) || []).length, 3, 'UI must only have Single, Bulk and Download buttons');
+assert.deepEqual([...html.matchAll(/<button id="([^"]+)"/g)].map(([, id]) => id),
+  ['singleMode', 'bulkMode', 'videoMode', 'downloadButton', 'videoExport', 'videoCancel']);
 for (const removed of ['100% local processing', 'Detection', 'Manual position', 'New image', 'No image upload', 'privacy']) {
   assert.ok(!html.includes(removed), `old UI copy still present: ${removed}`);
 }
@@ -90,6 +91,9 @@ assert.ok(typeof buildMeta.commit === 'string' && buildMeta.commit.length > 0);
 
 for (const file of [
   'public/app.js',
+  'public/video-ui.js',
+  'public/video-region.js',
+  'public/video-worker.js',
   'public/_worker.js',
   'scripts/prepare-assets.mjs',
   'scripts/write-build-meta.mjs'
@@ -98,5 +102,6 @@ for (const file of [
 }
 
 execFileSync(process.execPath, ['tests/watermark-option.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['--test', 'tests/video-region.mjs'], { stdio: 'inherit' });
 
 console.log('All checks passed.');
