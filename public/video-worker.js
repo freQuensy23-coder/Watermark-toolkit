@@ -7,6 +7,15 @@ import { fillVideoRegion, validRegion, VIDEO_LIMITS, videoSizeError } from './vi
 
 class VideoError extends Error {}
 
+class BoundedBufferTarget extends BufferTarget {
+  _write(data, position) {
+    if (position + data.byteLength > VIDEO_LIMITS.bytes * 2) {
+      throw new VideoError('The export is too large. Try a shorter or smaller video.');
+    }
+    return super._write(data, position);
+  }
+}
+
 class UnnamedTrackOutput extends Output {
   addVideoTrack(source, metadata) {
     return super.addVideoTrack(source, { ...metadata, name: undefined });
@@ -99,13 +108,7 @@ async function render({ file, region, width, height }) {
     if (!ctx) throw new VideoError('The browser could not allocate a canvas. Try a smaller video.');
     const output = new UnnamedTrackOutput({
       format: isMp4 ? new Mp4OutputFormat({ fastStart: false }) : new WebMOutputFormat(),
-      target: new BufferTarget()
-    });
-    output.target.on('write', ({ end }) => {
-      if (end > VIDEO_LIMITS.bytes * 2) {
-        postMessage({ error: 'The export is too large. Try a shorter or smaller video.' });
-        self.close();
-      }
+      target: new BoundedBufferTarget()
     });
     const conversion = await Conversion.init({
       input, output, tags: {},
