@@ -102,7 +102,10 @@ async function render({ file, region, width, height }) {
       target: new BufferTarget()
     });
     output.target.on('write', ({ end }) => {
-      if (end > VIDEO_LIMITS.bytes * 2) throw new VideoError('The export is too large. Try a shorter or smaller video.');
+      if (end > VIDEO_LIMITS.bytes * 2) {
+        postMessage({ error: 'The export is too large. Try a shorter or smaller video.' });
+        self.close();
+      }
     });
     const conversion = await Conversion.init({
       input, output, tags: {},
