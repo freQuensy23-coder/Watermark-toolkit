@@ -290,9 +290,16 @@ try {
   await editor.waitFor({ state: 'visible' });
   await fillBox();
   await start.click();
-  await waitMessage('#videoError', /Cannot preserve Opus audio/);
+  await waitMessage('#videoError', /Cannot safely preserve audio timing in WebM/);
   assert.equal(await download.getAttribute('href'), null);
   assert.equal(await start.isEnabled(), true);
+
+  await file.setInputFiles(vorbis);
+  await editor.waitFor({ state: 'visible' });
+  await fillBox();
+  await start.click();
+  await waitMessage('#videoError', /Cannot safely preserve audio timing in WebM/);
+  assert.equal(await download.getAttribute('href'), null);
 
   await file.setInputFiles(shortLastFrame);
   await editor.waitFor({ state: 'visible' });
@@ -308,7 +315,7 @@ try {
 
   for (const [index, [input, extension, videoCodec, audioCodec, scale]] of [
     [mp4, 'mp4', 'h264', 'aac', 4],
-    [vorbis, 'webm', 'vp8', 'vorbis', 1], [silent, 'webm', 'vp8', null, 1]
+    [silent, 'webm', 'vp8', null, 1]
   ].entries()) {
     await file.setInputFiles(input);
     await editor.waitFor({ state: 'visible' });

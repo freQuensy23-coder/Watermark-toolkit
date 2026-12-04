@@ -84,11 +84,11 @@ async function render({ file, region, width, height }) {
       throw new VideoError('This video codec is not supported. Use H.264 MP4 or VP8/VP9 WebM.');
     }
     const audioCodec = audio.length ? await audio[0].getCodec() : null;
-    if (!isMp4 && audioCodec === 'opus') {
-      throw new VideoError('Cannot preserve Opus audio timing in WebM. Use an H.264/AAC MP4 or a WebM with Vorbis audio.');
+    if (!isMp4 && audio.length) {
+      throw new VideoError('Cannot safely preserve audio timing in WebM. Use an H.264/AAC MP4 or a silent WebM.');
     }
-    if (audio.length && audioCodec !== (isMp4 ? 'aac' : 'vorbis')) {
-      throw new VideoError('Cannot preserve this audio codec. Use AAC in MP4 or Vorbis in WebM.');
+    if (audio.length && audioCodec !== 'aac') {
+      throw new VideoError('Cannot preserve this audio codec. Use AAC in MP4.');
     }
     if (isMp4) await validateMp4Edits(file, video, audio);
     if (!await canEncodeVideo(videoCodec, { width, height, quality: QUALITY_HIGH })) {
@@ -169,6 +169,6 @@ self.onmessage = async ({ data }) => {
     postMessage(await render(data));
   } catch (error) {
     postMessage({ error: error instanceof VideoError ? error.message
-      : 'Could not process this video. Try a standard H.264/AAC MP4 or VP8/Vorbis WebM.' });
+      : 'Could not process this video. Try a standard H.264/AAC MP4 or silent VP8 WebM.' });
   }
 };

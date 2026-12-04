@@ -18,7 +18,7 @@ Video mode fills a fixed rectangle from neighboring pixels on every frame. Inclu
 
 ### Video formats and limits
 
-- **Input:** SDR MP4 (H.264, optional AAC) or WebM (VP8/VP9, optional Vorbis). MP4 edit lists that cannot be preserved safely and WebM with Opus audio are rejected. One video track; at most one audio track. No subtitle export.
+- **Input:** SDR MP4 (H.264, optional AAC) or silent WebM (VP8/VP9). MP4 edit lists that cannot be preserved safely and WebM with audio are rejected. One video track; at most one audio track. No subtitle export. Some MP4s with subtitle tracks may be rejected.
 - **Output:** MP4 (H.264) or WebM (VP8), matching the input container. Video is re-encoded with transparent pixels composited over black; supported audio is kept in its original codec and copied when possible. An export that loses audio is rejected.
 - **Limits:** 60 seconds, 100 MiB, up to 1920 × 1080 (1080 × 1920 in portrait), with even dimensions. The box can cover at most half the frame width and half the height. Export runs in memory and may be slow on some devices. Use a current desktop Chrome or Edge over HTTPS or localhost; codec support varies by device and browser.
 
