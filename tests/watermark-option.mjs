@@ -199,12 +199,13 @@ assert.equal(device.disabled, true);
 assert.equal(workspace.classList.contains('hidden'), true);
 assert.equal(revoked.at(-1), 'blob:processed-video');
 requests.length = 0;
+const jobPath = `/api/process/${'a'.repeat(32)}`;
 responseForRequest = (url) => url === '/api/process'
-  ? new Response(null, { status: 202, headers: { Location: '/api/job/1' } })
-  : requests.length === 2 ? new Response(null, { status: 202 }) : new Response(videoOutput);
+  ? new Response(null, { status: 202, headers: { Location: jobPath } })
+  : requests.length === 2 ? new Response(null, { status: 202, headers: { Location: jobPath } }) : new Response(videoOutput);
 await remove.click();
 await checkPost(requests[0], clip, 'video', true, true, { mode: 'strip' });
-assert.deepEqual(requests.slice(1).map(({ url }) => url), ['https://test.invalid/api/job/1', 'https://test.invalid/api/job/1']);
+assert.deepEqual(requests.slice(1).map(({ url }) => url), [jobPath, jobPath]);
 assert.equal(workspace.classList.contains('hidden'), false);
 
 for (const [response, message] of [

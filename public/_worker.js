@@ -1,3 +1,5 @@
+import { proxyProcessing } from './_media-proxy.js';
+
 const ACCOUNT_ID = 'd2d7316343442d7041e7d705149bd373';
 const PROJECT_NAME = 'watermark-toolkit';
 const EXPECTED_AUDIENCE = 'watermark-toolkit-cd';
@@ -126,6 +128,8 @@ function jsonResponse(value, status = 200) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxyProcessing(request, env, url);
+    if (url.pathname === '/_media-proxy.js') return jsonResponse({ error: 'Not found' }, 404);
 
     if (url.pathname === '/__health') {
       return jsonResponse({ ok: true, deployConfigured: Boolean(env.CF_PAGES_TOKEN) });

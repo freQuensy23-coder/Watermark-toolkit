@@ -106,5 +106,6 @@ for (const file of [
 }
 
 execFileSync(process.execPath, ['tests/watermark-option.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['--test', 'tests/media-proxy.mjs'], { stdio: 'inherit' });
 
 console.log('All checks passed.');

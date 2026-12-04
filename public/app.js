@@ -495,21 +495,17 @@
     body.append('synthid', String(options.synthid));
     body.append('metadata', JSON.stringify(enabled ? { mode: 'set', ...fields } : { mode: 'strip' }));
     const signal = AbortSignal.timeout(600_000);
-    let response = await fetch('/api/process', { method: 'POST', body, redirect: 'error', signal });
+    let response = await fetch('/api/process', { method: 'POST', body, cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal });
     let location;
     while (response.status === 202) {
       const next = response.headers.get('Location');
-      if (next) {
-        const url = new URL(next, window.location.origin);
-        if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/')) {
-          throw new Error('Invalid processing job.');
-        }
-        location = url.href;
+      if (!next || !/^\/api\/process\/[0-9a-f]{32}$/.test(next) || (location && location !== next)) {
+        throw new Error('Invalid processing job.');
       }
-      if (!location) throw new Error('Invalid processing job.');
+      location = next;
       const seconds = Number(response.headers.get('Retry-After')) || 1;
       await new Promise((resolve) => setTimeout(resolve, Math.max(1, Math.min(10, seconds)) * 1000));
-      response = await fetch(location, { cache: 'no-store', redirect: 'error', signal });
+      response = await fetch(location, { cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal });
     }
     if (!response.ok) {
       const data = await response.json().catch(() => null);

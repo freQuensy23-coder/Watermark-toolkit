@@ -33,7 +33,7 @@ No long-lived Cloudflare deployment credential is stored in GitHub.
 
 ## Privacy
 
-Image processing and metadata rewriting happen in the browser. Images are not uploaded to the Worker or third-party services.
+Ordinary image processing and metadata rewriting stay in the browser. Video and image SynthID processing send media through the same-origin `/api/process` on the Access-protected production hostname to the private backend. These modes are not available on the public Pages alias or previews. The backend returns an unverified SynthID candidate, not proof of removal.
 
 ## License
 
