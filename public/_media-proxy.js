@@ -1,3 +1,5 @@
+import { OWNER_ORIGIN_HOST, OWNER_SITE, ownerHeaders } from './_media-owner.js';
+
 const PROCESS = '/api/process';
 const JOB = /^\/api\/process\/[0-9a-f]{32}$/;
 const LIMIT = 48 * 1024 * 1024 + 16 * 1024;
@@ -83,14 +85,15 @@ export async function proxyProcessing(request, env, url) {
   }
   const { MEDIA_SITE_HOST, MEDIA_ORIGIN_HOST, MEDIA_ACCESS_TEAM_HOST, MEDIA_ACCESS_AUD,
     MEDIA_ORIGIN_TOKEN, MEDIA_ACCESS_CLIENT_ID, MEDIA_ACCESS_CLIENT_SECRET } = env;
-  if (typeof MEDIA_SITE_HOST !== 'string' || !HOST.test(MEDIA_SITE_HOST) || url.origin !== `https://${MEDIA_SITE_HOST}`) {
+  const ownerMode = url.origin === OWNER_SITE;
+  if (!ownerMode && (typeof MEDIA_SITE_HOST !== 'string' || !HOST.test(MEDIA_SITE_HOST) || url.origin !== `https://${MEDIA_SITE_HOST}`)) {
     return error(404, 'Media processing is not enabled on this host');
   }
-  if (typeof MEDIA_ORIGIN_HOST !== 'string' || !HOST.test(MEDIA_ORIGIN_HOST) || MEDIA_SITE_HOST === MEDIA_ORIGIN_HOST ||
+  if (!ownerMode && (typeof MEDIA_ORIGIN_HOST !== 'string' || !HOST.test(MEDIA_ORIGIN_HOST) || MEDIA_SITE_HOST === MEDIA_ORIGIN_HOST ||
       typeof MEDIA_ACCESS_TEAM_HOST !== 'string' || !TEAM.test(MEDIA_ACCESS_TEAM_HOST) ||
       [MEDIA_ACCESS_AUD, MEDIA_ORIGIN_TOKEN].some((v) => typeof v !== 'string' || !HEX.test(v)) ||
       typeof MEDIA_ACCESS_CLIENT_SECRET !== 'string' || !/^[a-zA-Z0-9_-]{32,256}$/.test(MEDIA_ACCESS_CLIENT_SECRET) ||
-      typeof MEDIA_ACCESS_CLIENT_ID !== 'string' || !/^[a-zA-Z0-9_-]{16,128}\.access$/.test(MEDIA_ACCESS_CLIENT_ID)) {
+      typeof MEDIA_ACCESS_CLIENT_ID !== 'string' || !/^[a-zA-Z0-9_-]{16,128}\.access$/.test(MEDIA_ACCESS_CLIENT_ID))) {
     return error(503, 'Media processing is not configured');
   }
   const origin = request.headers.get('Origin');
@@ -98,14 +101,19 @@ export async function proxyProcessing(request, env, url) {
   if (((upload || origin !== null) && origin !== url.origin) || (fetchSite !== null && fetchSite !== 'same-origin')) {
     return error(403, 'Use the media site to process files');
   }
-  const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  const subject = await accessSubject(token, `https://${MEDIA_ACCESS_TEAM_HOST}`, MEDIA_ACCESS_AUD).catch(() => null);
-  if (!subject) return error(401, 'Sign in to process media');
-
-  const headers = new Headers({
-    'Cf-Access-Client-Id': MEDIA_ACCESS_CLIENT_ID, 'Cf-Access-Client-Secret': MEDIA_ACCESS_CLIENT_SECRET,
-    'X-Media-Origin-Token': MEDIA_ORIGIN_TOKEN, 'X-Media-Subject': subject
-  });
+  let headers;
+  if (ownerMode) {
+    headers = await ownerHeaders(request);
+    if (!headers) return error(401, 'Open your private processing link first.');
+  } else {
+    const token = request.headers.get('Cf-Access-Jwt-Assertion');
+    const subject = await accessSubject(token, `https://${MEDIA_ACCESS_TEAM_HOST}`, MEDIA_ACCESS_AUD).catch(() => null);
+    if (!subject) return error(401, 'Sign in to process media');
+    headers = new Headers({
+      'Cf-Access-Client-Id': MEDIA_ACCESS_CLIENT_ID, 'Cf-Access-Client-Secret': MEDIA_ACCESS_CLIENT_SECRET,
+      'X-Media-Origin-Token': MEDIA_ORIGIN_TOKEN, 'X-Media-Subject': subject
+    });
+  }
   let body;
   let overLimit = false;
   const deadline = AbortSignal.timeout(60_000);
@@ -131,7 +139,7 @@ export async function proxyProcessing(request, env, url) {
     }));
   }
   try {
-    const upstream = await fetch(`https://${MEDIA_ORIGIN_HOST}${url.pathname}`, {
+    const upstream = await fetch(`https://${ownerMode ? OWNER_ORIGIN_HOST : MEDIA_ORIGIN_HOST}${url.pathname}`, {
       method: request.method, headers, body, redirect: 'manual', signal: deadline, cache: 'no-store',
       ...(upload && { duplex: 'half' })
     });

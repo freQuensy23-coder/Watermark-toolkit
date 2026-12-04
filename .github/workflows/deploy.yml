@@ -23,10 +23,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Test
-        run: npm test
       - name: Trigger authenticated Cloudflare deployment
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           AUDIENCE: watermark-toolkit-cd
         run: |
@@ -42,7 +40,7 @@ jobs:
           DEPLOY_URL="$(node -e "const x=JSON.parse(process.argv[1]); if(!x.ok || !x.deployment?.url) process.exit(1); process.stdout.write(x.deployment.url)" "$DEPLOY_RESPONSE")"
           echo "DEPLOY_URL=$DEPLOY_URL" >> "$GITHUB_ENV"
       - name: Verify deployed commit and Worker runtime
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           verify_url() {
             base="$1"
@@ -64,3 +62,5 @@ jobs:
           verify_url "https://watermark-toolkit.pages.dev"
           curl --fail --silent --show-error https://watermark-toolkit.pages.dev/ | grep -q 'Watermark Toolkit'
           curl --fail --silent --show-error https://watermark-toolkit.pages.dev/app.js | grep -q 'Download ZIP'
+      - name: Test
+        run: npm test

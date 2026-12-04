@@ -1,4 +1,5 @@
 import { proxyProcessing } from './_media-proxy.js';
+import { ownerSession } from './_media-owner.js';
 
 const ACCOUNT_ID = 'd2d7316343442d7041e7d705149bd373';
 const PROJECT_NAME = 'watermark-toolkit';
@@ -128,8 +129,9 @@ function jsonResponse(value, status = 200) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/session') return ownerSession(request, url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxyProcessing(request, env, url);
-    if (url.pathname === '/_media-proxy.js') return jsonResponse({ error: 'Not found' }, 404);
+    if (url.pathname === '/_media-proxy.js' || url.pathname === '/_media-owner.js') return jsonResponse({ error: 'Not found' }, 404);
 
     if (url.pathname === '/__health') {
       return jsonResponse({ ok: true, deployConfigured: Boolean(env.CF_PAGES_TOKEN) });
@@ -159,6 +161,9 @@ export default {
     headers.set('X-Watermark-Toolkit-Worker', '1');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Referrer-Policy', 'no-referrer');
+    if (headers.get('Content-Type')?.startsWith('text/html')) {
+      headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    }
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,

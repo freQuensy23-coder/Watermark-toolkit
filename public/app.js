@@ -487,7 +487,30 @@
     return { watermark: removeWatermark.checked, synthid: removeSynthId.checked };
   }
 
+  const ownerSite = 'https://watermark-toolkit.pages.dev';
+  const sessionRequest = { cache: 'no-store', credentials: 'same-origin', redirect: 'error' };
+  let sessionActivation;
+
+  function activatePrivateLink() {
+    const match = /^#media=([a-f0-9]{64})$/.exec(window.location.hash || '');
+    if (!match) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    sessionActivation = fetch('/api/session', {
+      ...sessionRequest, method: 'POST', headers: { 'X-Media-Key': match[1] }, signal: AbortSignal.timeout(10_000)
+    }).then((response) => response.ok, () => false);
+  }
+
+  if (window.location.origin === ownerSite) {
+    activatePrivateLink();
+    window.addEventListener('hashchange', activatePrivateLink);
+  }
+
   async function requestProcessing(file, mode, options, { enabled, ...fields }) {
+    if (window.location.origin === ownerSite) {
+      await sessionActivation;
+      const session = await fetch('/api/session', { ...sessionRequest, signal: AbortSignal.timeout(10_000) });
+      if (!session.ok) throw new Error('Open your private processing link first.');
+    }
     const body = new FormData();
     body.append('file', file, file.name);
     body.append('mode', mode);
@@ -515,6 +538,7 @@
     if (!result.size || !(mode === 'video' ? VIDEO_TYPE : IMAGE_TYPE).test(result.type)) {
       throw new Error('Invalid processing result.');
     }
+    if (options.synthid) processingStatus.textContent = 'SynthID processing finished. Removal is not verified.';
     return result;
   }
 

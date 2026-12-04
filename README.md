@@ -8,6 +8,7 @@ Live: https://watermark-toolkit.pages.dev
 
 - **Single** — process one image, compare before/after, download PNG.
 - **Bulk** — process multiple images, preview every processed result, and download the results as one ZIP.
+- **Video** — process MP4 or WebM, preview the result, and download it. Requires the private processing link.
 
 ## Watermark removal
 
@@ -27,13 +28,13 @@ npm run dev
 
 ## CI/CD
 
-Every push to `main` runs tests, obtains a short-lived GitHub OIDC token, triggers the Cloudflare Pages deployment relay, then verifies that both the immutable deployment URL and production alias serve the exact commit SHA through the Worker runtime.
+Every push to `main` uses a short-lived GitHub OIDC token to trigger the Cloudflare Pages deployment relay, verifies that the immutable deployment URL and production alias serve the exact revision, then runs tests.
 
 No long-lived Cloudflare deployment credential is stored in GitHub.
 
 ## Privacy
 
-Ordinary image processing and metadata rewriting stay in the browser. Video and image SynthID processing send media through the same-origin `/api/process` on the Access-protected production hostname to the private backend. These modes are not available on the public Pages alias or previews. The backend returns an unverified SynthID candidate, not proof of removal.
+Ordinary image processing and metadata rewriting stay in the browser. Video and image SynthID processing require a private owner link on the production Pages site. Opening the link exchanges its fragment for an eight-hour browser cookie. Treat the link as a password. Processing sends media through same-origin `/api/process` to the CPU backend; previews cannot use it. The backend returns an unverified SynthID candidate, not proof of removal.
 
 ## License
 
